@@ -1,0 +1,70 @@
+{% extends 'orders/base.html' %}
+
+{% block title %}Checkout - Pizza Takeout{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="checkout-header">
+        <h1>Checkout</h1>
+    </div>
+
+    <div class="checkout-content">
+        <div class="checkout-items">
+            <h2>Order Summary</h2>
+            {% for item in cart_items %}
+            <div class="checkout-item">
+                <div class="item-info">
+                    <h4>
+                        {% if item.item_type == 'PIZZA' %}
+                            {{ item.pizza.name }} ({{ item.pizza.get_size_display }})
+                        {% else %}
+                            {{ item.drink.name }} ({{ item.drink.get_size_display }})
+                        {% endif %}
+                    </h4>
+                    {% if item.toppings.exists %}
+                        <p class="item-toppings">
+                            + {% for topping in item.toppings.all %}{{ topping.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                        </p>
+                    {% endif %}
+                    <p class="item-quantity">Quantity: {{ item.quantity }}</p>
+                </div>
+                <div class="item-price">
+                    ${{ item.get_total_price }}
+                </div>
+            </div>
+            {% endfor %}
+            
+            <div class="checkout-total">
+                <strong>Total:</strong>
+                <strong>${{ total }}</strong>
+            </div>
+        </div>
+
+        <div class="checkout-form-section">
+            <h2>Delivery Information</h2>
+            <form method="post" class="checkout-form">
+                {% csrf_token %}
+                
+                <div class="form-group">
+                    <label for="delivery_address">Delivery Address: *</label>
+                    <textarea id="delivery_address" name="delivery_address" 
+                              rows="3" required class="form-control"></textarea>
+                    <small class="form-help">Please provide your complete delivery address</small>
+                </div>
+                
+                <div class="form-group">
+                    <label for="special_instructions">Special Instructions:</label>
+                    <textarea id="special_instructions" name="special_instructions" 
+                              rows="3" class="form-control"></textarea>
+                    <small class="form-help">Any special requests or delivery notes (optional)</small>
+                </div>
+                
+                <div class="checkout-actions">
+                    <button type="submit" class="btn btn-primary btn-large">Place Order</button>
+                    <a href="{% url 'orders:view_cart' %}" class="btn btn-secondary">Back to Cart</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

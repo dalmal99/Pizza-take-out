@@ -1,0 +1,86 @@
+{% extends 'orders/base.html' %}
+{% load static %}
+
+{% block title %}Home - Pizza Takeout{% endblock %}
+
+{% block content %}
+<div class="hero">
+    <div class="container">
+        <h1>Welcome to Pizza Takeout</h1>
+        <p>Fresh, delicious pizzas delivered to your door!</p>
+        <a href="{% url 'orders:menu' %}" class="btn btn-primary btn-large">Order Now</a>
+    </div>
+</div>
+
+<section class="features-section">
+    <div class="container">
+        <h2 class="section-title">Why Choose Us?</h2>
+        <div class="features-grid">
+            <div class="feature-card">
+                <div class="feature-icon">🍕</div>
+                <h3>Fresh Ingredients</h3>
+                <p>We use only the freshest ingredients for our pizzas</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🚚</div>
+                <h3>Fast Delivery</h3>
+                <p>Hot pizzas delivered to your door in 30 minutes or less</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">📱</div>
+                <h3>Order Tracking</h3>
+                <p>Track your order in real-time from kitchen to doorstep</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">⭐</div>
+                <h3>Quality Guaranteed</h3>
+                <p>100% satisfaction guaranteed or your money back</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% if featured_pizzas %}
+<section class="featured-section">
+    <div class="container">
+        <h2 class="section-title">Featured Pizzas</h2>
+        <div class="menu-grid">
+            {% for pizza_name, pizza_variants in featured_pizzas.items %}
+            <div class="menu-item" onclick="window.location.href='{% url 'orders:product_detail' 'pizza' pizza_name|slugify %}'">
+                <div class="menu-item-image-container">
+                    {% if pizza_variants.0.image %}
+                        <img src="{{ pizza_variants.0.image.url }}" alt="{{ pizza_name }}" class="menu-item-image">
+                    {% else %}
+                        <div class="menu-item-image-placeholder">🍕</div>
+                    {% endif %}
+                    <span class="quick-view-badge">View Details →</span>
+                </div>
+                <div class="menu-item-content">
+                    <div class="item-header">
+                        <h3 class="item-name">{{ pizza_name }}</h3>
+                    </div>
+                    <p class="item-description">{{ pizza_variants.0.description|truncatewords:15 }}</p>
+                    <div class="size-price-preview">
+                        <span class="price-from">From <strong>${{ pizza_variants.0.base_price }}</strong></span>
+                    </div>
+                    <div class="sizes-available">
+                        {% for variant in pizza_variants %}
+                            <span class="size-badge">{{ variant.size }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
+
+<section class="cta-section">
+    <div class="container">
+        <h2>Ready to Order?</h2>
+        <p>Browse our full menu and customize your perfect pizza</p>
+        <a href="{% url 'orders:menu' %}" class="btn btn-primary btn-large">View Menu</a>
+    </div>
+</section>
+{% endblock %}

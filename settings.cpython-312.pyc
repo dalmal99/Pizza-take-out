@@ -1,0 +1,473 @@
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth import login, logout, authenticate
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
+from django.contrib import messages
+from django.db import transaction
+from django.http import JsonResponse
+from decimal import Decimal
+from .models import Category, Pizza, Drink, Topping, Cart, CartItem, Order, OrderItem
+
+# Create your views here.
+
+def index(request):
+    """Home page"""
+    from collections import defaultdict
+    
+    categories = Category.objects.all()
+    pizzas_queryset = Pizza.objects.filter(available=True)[:12]  # Get more to ensure variety
+    
+    # Group pizzas by name for featured section
+    pizzas_grouped = defaultdict(list)
+    for pizza in pizzas_queryset:
+        pizzas_grouped[pizza.name].append(pizza)
+    
+    # Limit to 6 unique pizza names
+    featured_pizzas = dict(list(pizzas_grouped.items())[:6])
+    
+    context = {
+        'categories': categories,
+        'featured_pizzas': featured_pizzas,
+    }
+    return render(request, 'orders/index.html', context)
+
+
+def menu(request):
+    """Menu page showing all items"""
+    from collections import defaultdict
+    
+    category_filter = request.GET.get('category', None)
+    
+    if category_filter:
+        categories = Category.objects.filter(id=category_filter)
+        pizzas_queryset = Pizza.objects.filter(available=True, category__id=category_filter)
+        drinks_queryset = Drink.objects.filter(available=True, category__id=category_filter)
+    else:
+        categories = Category.objects.all()
+        pizzas_queryset = Pizza.objects.filter(available=True)
+        drinks_queryset = Drink.objects.filter(available=True)
+    
+    # Group pizzas by name
+    pizzas_grouped = defaultdict(list)
+    for pizza in pizzas_queryset:
+        pizzas_grouped[pizza.name].append(pizza)
+    
+    # Group drinks by name
+    drinks_grouped = defaultdict(list)
+    for drink in drinks_queryset:
+        drinks_grouped[drink.name].append(drink)
+    
+    toppings = Topping.objects.filter(available=True)
+    all_categories = Category.objects.all()
+    
+    context = {
+        'pizzas_grouped': dict(pizzas_grouped),
+        'drinks_grouped': dict(drinks_grouped),
+        'toppings': toppings,
+        'categories': all_categories,
+        'selected_category': category_filter,
+    }
+    return render(request, 'orders/menu.html', context)
+
+
+def product_detail(request, item_type, product_name):
+    """Product detail page"""
+    from django.utils.text import slugify
+    from .models import ProductImage, DrinkImage
+    
+    # Determine the model based on item_type
+    if item_type == 'pizza':
+        Model = Pizza
+        ImageModel = ProductImage
+        image_field = 'pizza'
+    elif item_type == 'drink':
+        Model = Drink
+        ImageModel = DrinkImage
+        image_field = 'drink'
+    else:
+        messages.error(request, 'Invalid product type.')
+        return redirect('orders:menu')
+    
+    # Get all variants of this product by name
+    # Convert product_name from slug back to display name (approximate)
+    product_variants = Model.objects.filter(available=True)
+    matching_product = None
+    
+    for product in product_variants:
+        if slugify(product.name) == product_name:
+            matching_product = product
+            break
+    
+    if not matching_product:
+        messages.error(request, 'Product not found.')
+        return redirect('orders:menu')
+    
+    # Get all variants of this product
+    variants = Model.objects.filter(name=matching_product.name, available=True).order_by('base_price')
+    
+    # Get all images for this product (using the first variant's images)
+    if item_type == 'pizza':
+        images = ProductImage.objects.filter(pizza__name=matching_product.name).order_by('order')
+    else:
+        images = DrinkImage.objects.filter(drink__name=matching_product.name).order_by('order')
+    
+    # Prepare image URLs
+    all_images = []
+    main_image = None
+    
+    if images.exists():
+        for img in images:
+            if img.image:
+                all_images.append(img.image.url)
+        if all_images:
+            main_image = all_images[0]
+    
+    # If no uploaded images, use product image if available
+    if not main_image and matching_product.image:
+        main_image = matching_product.image.url
+        all_images = [main_image]
+    
+    # Get toppings for pizzas
+    toppings = None
+    if item_type == 'pizza':
+        toppings = Topping.objects.filter(available=True)
+    
+    context = {
+        'item_type': item_type,
+        'product_name': matching_product.name,
+        'description': matching_product.description,
+        'product': matching_product,
+        'variants': variants,
+        'images': images,
+        'main_image': main_image,
+        'all_images': all_images,
+        'toppings': toppings,
+    }
+    
+    return render(request, 'orders/product_detail.html', context)
+
+
+def register(request):
+    """User registration"""
+    if request.user.is_authenticated:
+        return redirect('orders:index')
+    
+    if request.method == 'POST':
+        form = UserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            login(request, user)
+            messages.success(request, f'Welcome {user.username}! Your account has been created.')
+            return redirect('orders:menu')
+    else:
+        form = UserCreationForm()
+    
+    return render(request, 'orders/register.html', {'form': form})
+
+
+def login_view(request):
+    """User login"""
+    if request.user.is_authenticated:
+        return redirect('orders:index')
+    
+    if request.method == 'POST':
+        form = AuthenticationForm(request, data=request.POST)
+        if form.is_valid():
+            username = form.cleaned_data.get('username')
+            password = form.cleaned_data.get('password')
+            user = authenticate(username=username, password=password)
+            if user is not None:
+                login(request, user)
+                messages.success(request, f'Welcome back, {username}!')
+                next_url = request.GET.get('next', 'orders:menu')
+                return redirect(next_url)
+    else:
+        form = AuthenticationForm()
+    
+    return render(request, 'orders/login.html', {'form': form})
+
+
+def logout_view(request):
+    """User logout"""
+    logout(request)
+    messages.info(request, 'You have been logged out.')
+    return redirect('orders:index')
+
+
+@login_required
+def view_cart(request):
+    """View shopping cart"""
+    cart, created = Cart.objects.get_or_create(user=request.user)
+    cart_items = cart.cart_items.all()
+    total = cart.get_total()
+    
+    context = {
+        'cart': cart,
+        'cart_items': cart_items,
+        'total': total,
+    }
+    return render(request, 'orders/cart.html', context)
+
+
+@login_required
+def add_to_cart(request, item_type, item_id):
+    """Add item to cart"""
+    if request.method == 'POST':
+        cart, created = Cart.objects.get_or_create(user=request.user)
+        quantity = int(request.POST.get('quantity', 1))
+        
+        if item_type == 'pizza':
+            pizza = get_object_or_404(Pizza, id=item_id, available=True)
+            cart_item = CartItem.objects.create(
+                cart=cart,
+                item_type='PIZZA',
+                pizza=pizza,
+                quantity=quantity
+            )
+            
+            # Add toppings if selected
+            topping_ids = request.POST.getlist('toppings')
+            if topping_ids:
+                toppings = Topping.objects.filter(id__in=topping_ids, available=True)
+                cart_item.toppings.set(toppings)
+            
+            messages.success(request, f'{pizza.name} added to cart!')
+            
+        elif item_type == 'drink':
+            drink = get_object_or_404(Drink, id=item_id, available=True)
+            cart_item = CartItem.objects.create(
+                cart=cart,
+                item_type='DRINK',
+                drink=drink,
+                quantity=quantity
+            )
+            messages.success(request, f'{drink.name} added to cart!')
+        
+        return redirect('orders:view_cart')
+    
+    return redirect('orders:menu')
+
+
+@login_required
+def add_to_cart_from_detail(request):
+    """Add item to cart from product detail page"""
+    if request.method == 'POST':
+        cart, created = Cart.objects.get_or_create(user=request.user)
+        
+        item_type = request.POST.get('item_type')
+        product_name = request.POST.get('product_name')
+        size_id = request.POST.get('size')
+        quantity = int(request.POST.get('quantity', 1))
+        
+        if item_type == 'pizza':
+            pizza = get_object_or_404(Pizza, id=size_id, available=True)
+            cart_item = CartItem.objects.create(
+                cart=cart,
+                item_type='PIZZA',
+                pizza=pizza,
+                quantity=quantity
+            )
+            
+            # Add toppings if selected
+            topping_ids = request.POST.getlist('toppings')
+            if topping_ids:
+                toppings = Topping.objects.filter(id__in=topping_ids, available=True)
+                cart_item.toppings.set(toppings)
+            
+            messages.success(request, f'{pizza.name} ({pizza.size}) added to cart!')
+            
+        elif item_type == 'drink':
+            drink = get_object_or_404(Drink, id=size_id, available=True)
+            cart_item = CartItem.objects.create(
+                cart=cart,
+                item_type='DRINK',
+                drink=drink,
+                quantity=quantity
+            )
+            messages.success(request, f'{drink.name} ({drink.size}) added to cart!')
+        
+        return redirect('orders:view_cart')
+    
+    return redirect('orders:menu')
+
+
+@login_required
+def update_cart_item(request, cart_item_id):
+    """Update cart item quantity"""
+    if request.method == 'POST':
+        cart_item = get_object_or_404(CartItem, id=cart_item_id, cart__user=request.user)
+        quantity = int(request.POST.get('quantity', 1))
+        
+        if quantity > 0:
+            cart_item.quantity = quantity
+            cart_item.save()
+            messages.success(request, 'Cart updated!')
+        else:
+            cart_item.delete()
+            messages.success(request, 'Item removed from cart!')
+    
+    return redirect('orders:view_cart')
+
+
+@login_required
+def remove_from_cart(request, cart_item_id):
+    """Remove item from cart"""
+    cart_item = get_object_or_404(CartItem, id=cart_item_id, cart__user=request.user)
+    cart_item.delete()
+    messages.success(request, 'Item removed from cart!')
+    return redirect('orders:view_cart')
+
+
+@login_required
+def clear_cart(request):
+    """Clear all items from cart"""
+    cart = get_object_or_404(Cart, user=request.user)
+    cart.cart_items.all().delete()
+    messages.success(request, 'Cart cleared!')
+    return redirect('orders:view_cart')
+
+
+@login_required
+@transaction.atomic
+def checkout(request):
+    """Checkout and place order"""
+    cart = get_object_or_404(Cart, user=request.user)
+    
+    if not cart.cart_items.exists():
+        messages.warning(request, 'Your cart is empty!')
+        return redirect('orders:menu')
+    
+    if request.method == 'POST':
+        delivery_address = request.POST.get('delivery_address', '').strip()
+        special_instructions = request.POST.get('special_instructions', '').strip()
+        
+        if not delivery_address:
+            messages.error(request, 'Please provide a delivery address.')
+            return render(request, 'orders/checkout.html', {
+                'cart': cart,
+                'cart_items': cart.cart_items.all(),
+                'total': cart.get_total(),
+            })
+        
+        # Create order
+        order = Order.objects.create(
+            user=request.user,
+            total_price=cart.get_total(),
+            delivery_address=delivery_address,
+            special_instructions=special_instructions,
+            status='PENDING'
+        )
+        
+        # Create order items from cart items
+        for cart_item in cart.cart_items.all():
+            order_item = OrderItem.objects.create(
+                order=order,
+                item_type=cart_item.item_type,
+                pizza=cart_item.pizza,
+                drink=cart_item.drink,
+                quantity=cart_item.quantity,
+                price=cart_item.get_total_price()
+            )
+            
+            # Copy toppings
+            if cart_item.toppings.exists():
+                order_item.toppings.set(cart_item.toppings.all())
+        
+        # Clear cart
+        cart.cart_items.all().delete()
+        
+        messages.success(request, f'Order #{order.id} placed successfully!')
+        return redirect('orders:order_detail', order_id=order.id)
+    
+    context = {
+        'cart': cart,
+        'cart_items': cart.cart_items.all(),
+        'total': cart.get_total(),
+    }
+    return render(request, 'orders/checkout.html', context)
+
+
+@login_required
+def order_detail(request, order_id):
+    """View order details"""
+    order = get_object_or_404(Order, id=order_id, user=request.user)
+    context = {
+        'order': order,
+        'order_items': order.items.all(),
+    }
+    return render(request, 'orders/order_detail.html', context)
+
+
+@login_required
+def track_order(request, order_id):
+    """Track order status (unique feature)"""
+    order = get_object_or_404(Order, id=order_id, user=request.user)
+    
+    # Define progress stages
+    stages = [
+        {'status': 'PENDING', 'label': 'Order Received', 'icon': 'check-circle'},
+        {'status': 'CONFIRMED', 'label': 'Confirmed', 'icon': 'clipboard-check'},
+        {'status': 'PREPARING', 'label': 'Preparing', 'icon': 'fire'},
+        {'status': 'OUT_FOR_DELIVERY', 'label': 'Out for Delivery', 'icon': 'truck'},
+        {'status': 'DELIVERED', 'label': 'Delivered', 'icon': 'star'},
+    ]
+    
+    # Determine current stage
+    status_order = ['PENDING', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED']
+    current_index = status_order.index(order.status) if order.status in status_order else 0
+    
+    for i, stage in enumerate(stages):
+        stage['completed'] = i <= current_index and order.status != 'CANCELLED'
+        stage['active'] = stage['status'] == order.status
+    
+    context = {
+        'order': order,
+        'stages': stages,
+        'is_cancelled': order.status == 'CANCELLED',
+    }
+    return render(request, 'orders/track_order.html', context)
+
+
+@login_required
+def order_history(request):
+    """View order history"""
+    orders = Order.objects.filter(user=request.user).prefetch_related('items')
+    context = {
+        'orders': orders,
+    }
+    return render(request, 'orders/order_history.html', context)
+
+
+@user_passes_test(lambda u: u.is_staff)
+def admin_orders(request):
+    """Admin view for all orders"""
+    status_filter = request.GET.get('status', None)
+    
+    if status_filter:
+        orders = Order.objects.filter(status=status_filter).select_related('user')
+    else:
+        orders = Order.objects.all().select_related('user')
+    
+    context = {
+        'orders': orders,
+        'selected_status': status_filter,
+        'status_choices': Order.STATUS_CHOICES,
+    }
+    return render(request, 'orders/admin_orders.html', context)
+
+
+@user_passes_test(lambda u: u.is_staff)
+def update_order_status(request, order_id):
+    """Update order status (staff only)"""
+    if request.method == 'POST':
+        order = get_object_or_404(Order, id=order_id)
+        new_status = request.POST.get('status')
+        
+        if new_status in dict(Order.STATUS_CHOICES):
+            order.status = new_status
+            order.save()
+            messages.success(request, f'Order #{order.id} status updated to {order.get_status_display()}')
+        
+        return redirect('orders:admin_orders')
+    
+    return redirect('orders:admin_orders')

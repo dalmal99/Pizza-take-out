@@ -1,0 +1,107 @@
+{% extends 'orders/base.html' %}
+
+{% block title %}Menu - Pizza Takeout{% endblock %}
+
+{% block content %}
+<div class="menu-header">
+    <div class="container">
+        <h1>Our Menu</h1>
+        <p>Customize your perfect pizza or choose from our delicious drinks</p>
+    </div>
+</div>
+
+<div class="container">
+    <div class="menu-filters">
+        <a href="{% url 'orders:menu' %}" class="filter-btn {% if not selected_category %}active{% endif %}">All</a>
+        {% for category in categories %}
+            <a href="{% url 'orders:menu' %}?category={{ category.id }}" 
+               class="filter-btn {% if selected_category == category.id|stringformat:'s' %}active{% endif %}">
+                {{ category.name }}
+            </a>
+        {% endfor %}
+    </div>
+
+    {% if pizzas_grouped %}
+    <section class="menu-section">
+        <h2 class="section-title">Pizzas</h2>
+        <div class="menu-grid">
+            {% for pizza_name, pizza_variants in pizzas_grouped.items %}
+            <div class="menu-item" onclick="window.location.href='{% url 'orders:product_detail' 'pizza' pizza_name|slugify %}'">
+                <span class="quick-view-badge">View Details →</span>
+                {% with first_pizza=pizza_variants.0 %}
+                <div class="menu-item-image-container">
+                    {% if first_pizza.image %}
+                        <img src="{{ first_pizza.image.url }}" alt="{{ pizza_name }}" class="menu-item-image">
+                    {% else %}
+                        <div class="menu-item-image-placeholder">🍕</div>
+                    {% endif %}
+                </div>
+                <div class="menu-item-content">
+                    <div class="item-header">
+                        <h3>{{ pizza_name }}</h3>
+                    </div>
+                    <div class="size-price-preview">
+                        <span class="price-from">From <strong>${{ pizza_variants.0.base_price }}</strong></span>
+                    </div>
+                    {% if first_pizza.description %}
+                        <p class="item-description">{{ first_pizza.description|truncatewords:15 }}</p>
+                    {% endif %}
+                    
+                    <div class="sizes-available">
+                        <span class="sizes-label">Available in:</span>
+                        {% for pizza in pizza_variants %}
+                            <span class="size-badge">{{ pizza.get_size_display }}</span>{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endwith %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if drinks_grouped %}
+    <section class="menu-section">
+        <h2 class="section-title">Drinks</h2>
+        <div class="menu-grid">
+            {% for drink_name, drink_variants in drinks_grouped.items %}
+            <div class="menu-item" onclick="window.location.href='{% url 'orders:product_detail' 'drink' drink_name|slugify %}'">
+                <span class="quick-view-badge">View Details →</span>
+                {% with first_drink=drink_variants.0 %}
+                <div class="menu-item-image-container">
+                    {% if first_drink.image %}
+                        <img src="{{ first_drink.image.url }}" alt="{{ drink_name }}" class="menu-item-image">
+                    {% else %}
+                        <div class="menu-item-image-placeholder">🥤</div>
+                    {% endif %}
+                </div>
+                <div class="menu-item-content">
+                    <div class="item-header">
+                        <h3>{{ drink_name }}</h3>
+                    </div>
+                    <div class="size-price-preview">
+                        <span class="price-from">From <strong>${{ drink_variants.0.price }}</strong></span>
+                    </div>
+                    
+                    <div class="sizes-available">
+                        <span class="sizes-label">Available in:</span>
+                        {% for drink in drink_variants %}
+                            <span class="size-badge">{{ drink.get_size_display }}</span>{% if not forloop.last %}, {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endwith %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    {% if not pizzas_grouped and not drinks_grouped %}
+    <div class="empty-state">
+        <p>No items available in this category.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

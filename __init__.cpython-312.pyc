@@ -1,0 +1,145 @@
+from django.core.management.base import BaseCommand
+from orders.models import Category, Topping, Pizza, Drink
+from decimal import Decimal
+
+
+class Command(BaseCommand):
+    help = 'Populates the database with sample menu items'
+
+    def handle(self, *args, **kwargs):
+        self.stdout.write('Loading sample data...')
+
+        # Create Categories
+        pizza_category, _ = Category.objects.get_or_create(
+            name='Pizza',
+            defaults={'description': 'Delicious handmade pizzas'}
+        )
+        drink_category, _ = Category.objects.get_or_create(
+            name='Drinks',
+            defaults={'description': 'Refreshing beverages'}
+        )
+        self.stdout.write(self.style.SUCCESS('✓ Categories created'))
+
+        # Create Toppings
+        toppings_data = [
+            ('Pepperoni', 1.50),
+            ('Mushrooms', 1.00),
+            ('Onions', 0.75),
+            ('Sausage', 1.50),
+            ('Bacon', 1.75),
+            ('Extra Cheese', 1.25),
+            ('Black Olives', 1.00),
+            ('Green Peppers', 0.75),
+            ('Pineapple', 1.00),
+            ('Spinach', 1.00),
+            ('Tomatoes', 0.75),
+            ('Jalapenos', 0.75),
+        ]
+        
+        for name, price in toppings_data:
+            Topping.objects.get_or_create(
+                name=name,
+                defaults={'price': Decimal(str(price)), 'available': True}
+            )
+        self.stdout.write(self.style.SUCCESS('✓ Toppings created'))
+
+        # Create Pizzas
+        pizzas_data = [
+            # Margherita
+            ('Margherita', 'Classic pizza with tomato sauce, mozzarella, and fresh basil', 'S', 8.99),
+            ('Margherita', 'Classic pizza with tomato sauce, mozzarella, and fresh basil', 'M', 12.99),
+            ('Margherita', 'Classic pizza with tomato sauce, mozzarella, and fresh basil', 'L', 16.99),
+            ('Margherita', 'Classic pizza with tomato sauce, mozzarella, and fresh basil', 'XL', 20.99),
+            
+            # Pepperoni
+            ('Pepperoni', 'Classic pepperoni with mozzarella cheese', 'S', 9.99),
+            ('Pepperoni', 'Classic pepperoni with mozzarella cheese', 'M', 13.99),
+            ('Pepperoni', 'Classic pepperoni with mozzarella cheese', 'L', 17.99),
+            ('Pepperoni', 'Classic pepperoni with mozzarella cheese', 'XL', 21.99),
+            
+            # Vegetarian
+            ('Vegetarian', 'Loaded with mushrooms, onions, peppers, and olives', 'S', 10.99),
+            ('Vegetarian', 'Loaded with mushrooms, onions, peppers, and olives', 'M', 14.99),
+            ('Vegetarian', 'Loaded with mushrooms, onions, peppers, and olives', 'L', 18.99),
+            ('Vegetarian', 'Loaded with mushrooms, onions, peppers, and olives', 'XL', 22.99),
+            
+            # Meat Lovers
+            ('Meat Lovers', 'Pepperoni, sausage, bacon, and ham', 'S', 11.99),
+            ('Meat Lovers', 'Pepperoni, sausage, bacon, and ham', 'M', 15.99),
+            ('Meat Lovers', 'Pepperoni, sausage, bacon, and ham', 'L', 19.99),
+            ('Meat Lovers', 'Pepperoni, sausage, bacon, and ham', 'XL', 23.99),
+            
+            # Hawaiian
+            ('Hawaiian', 'Ham and pineapple with mozzarella', 'S', 10.49),
+            ('Hawaiian', 'Ham and pineapple with mozzarella', 'M', 14.49),
+            ('Hawaiian', 'Ham and pineapple with mozzarella', 'L', 18.49),
+            ('Hawaiian', 'Ham and pineapple with mozzarella', 'XL', 22.49),
+            
+            # BBQ Chicken
+            ('BBQ Chicken', 'Grilled chicken with BBQ sauce and red onions', 'S', 11.49),
+            ('BBQ Chicken', 'Grilled chicken with BBQ sauce and red onions', 'M', 15.49),
+            ('BBQ Chicken', 'Grilled chicken with BBQ sauce and red onions', 'L', 19.49),
+            ('BBQ Chicken', 'Grilled chicken with BBQ sauce and red onions', 'XL', 23.49),
+        ]
+        
+        for name, description, size, price in pizzas_data:
+            Pizza.objects.get_or_create(
+                name=name,
+                size=size,
+                category=pizza_category,
+                defaults={
+                    'description': description,
+                    'base_price': Decimal(str(price)),
+                    'available': True,
+                    'max_toppings': 5
+                }
+            )
+        self.stdout.write(self.style.SUCCESS('✓ Pizzas created'))
+
+        # Create Drinks
+        drinks_data = [
+            ('Coca-Cola', 'S', 1.99),
+            ('Coca-Cola', 'M', 2.49),
+            ('Coca-Cola', 'L', 2.99),
+            
+            ('Pepsi', 'S', 1.99),
+            ('Pepsi', 'M', 2.49),
+            ('Pepsi', 'L', 2.99),
+            
+            ('Sprite', 'S', 1.99),
+            ('Sprite', 'M', 2.49),
+            ('Sprite', 'L', 2.99),
+            
+            ('Fanta Orange', 'S', 1.99),
+            ('Fanta Orange', 'M', 2.49),
+            ('Fanta Orange', 'L', 2.99),
+            
+            ('Iced Tea', 'S', 2.29),
+            ('Iced Tea', 'M', 2.79),
+            ('Iced Tea', 'L', 3.29),
+            
+            ('Lemonade', 'S', 2.29),
+            ('Lemonade', 'M', 2.79),
+            ('Lemonade', 'L', 3.29),
+            
+            ('Water', 'S', 1.49),
+            ('Water', 'L', 1.99),
+        ]
+        
+        for name, size, price in drinks_data:
+            Drink.objects.get_or_create(
+                name=name,
+                size=size,
+                category=drink_category,
+                defaults={
+                    'price': Decimal(str(price)),
+                    'available': True
+                }
+            )
+        self.stdout.write(self.style.SUCCESS('✓ Drinks created'))
+
+        self.stdout.write(self.style.SUCCESS('\n✅ Sample data loaded successfully!'))
+        self.stdout.write(self.style.WARNING('\nYou can now:'))
+        self.stdout.write('  1. Run the server: python manage.py runserver')
+        self.stdout.write('  2. Visit the admin panel to manage items')
+        self.stdout.write('  3. Browse the menu and start ordering!')
